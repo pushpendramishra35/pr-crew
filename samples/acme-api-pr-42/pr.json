@@ -1,0 +1,9 @@
+{
+  "title": "Add user search and avatar uploads",
+  "description": "Adds `GET /users/search` for the new people picker and `POST /users/:id/avatar` so people can upload a profile photo.\n\nSearch results are cached in memory so the picker stays fast while typing. Also adds a `jwtSecret` setting with a local default so the app boots without extra setup.",
+  "repo": "acme/api",
+  "number": 42,
+  "author": "jordan-k",
+  "baseRef": "main",
+  "headRef": "feature/user-search"
+}

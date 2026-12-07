@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+.env
+.env.*
+!.env.example
+
+npm-debug.log*
+.DS_Store
+.idea/
+.vscode/
+.claude/
+.playwright-mcp/
+review.md
+review.json

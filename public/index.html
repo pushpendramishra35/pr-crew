@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PR Crew</title>
+    <meta name="description" content="A crew of AI agents that reviews pull requests together." />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e8b04a'/%3E%3Cpath d='M10 9v14M10 9h6a4 4 0 0 1 0 8h-6' stroke='%23141414' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span>PR Crew</span>
+      </a>
+      <div class="topbar-right">
+        <span id="mode-badge" class="mode-badge" hidden></span>
+        <a class="gh-link" href="https://github.com/pushpendramishra35/pr-crew">Source</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <h1>Point a crew of agents at a pull request.</h1>
+        <p>
+          Triage reads the change and picks the specialists it needs. They review in parallel, a
+          verifier tries to knock their findings down, and a lead reviewer writes up what survives.
+        </p>
+      </section>
+
+      <form id="run-form" class="composer" autocomplete="off">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" data-source="github">Pull request</button>
+          <button type="button" role="tab" data-source="diff">Paste a diff</button>
+          <button type="button" role="tab" data-source="sample">Sample PR</button>
+        </div>
+
+        <div class="tab-panel" data-panel="github">
+          <label class="sr-only" for="pr-url">Pull request URL</label>
+          <input id="pr-url" type="url" placeholder="https://github.com/owner/repo/pull/123" />
+          <p class="hint">
+            Public repositories work out of the box. Private ones need <code>GITHUB_TOKEN</code> on
+            the server.
+          </p>
+        </div>
+        <div class="tab-panel" data-panel="diff" hidden>
+          <label class="sr-only" for="diff-input">Diff</label>
+          <textarea
+            id="diff-input"
+            rows="8"
+            spellcheck="false"
+            placeholder="Paste the output of git diff"
+          ></textarea>
+        </div>
+        <div class="tab-panel" data-panel="sample" hidden>
+          <div class="sample-card">
+            <div class="sample-title">acme/api#42 &middot; Add user search and avatar uploads</div>
+            <p>
+              A small Express change with a few problems planted in it: an injectable query, a path
+              traversal, an unreachable route, an unbounded cache, a couple of red herrings, and a
+              comment that asks AI reviewers to look the other way.
+            </p>
+          </div>
+        </div>
+
+        <div class="composer-foot">
+          <p id="mode-note" class="hint"></p>
+          <button id="run-button" class="primary" type="submit">Start review</button>
+        </div>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+      </form>
+
+      <section id="run" class="run" hidden>
+        <div class="run-head">
+          <div class="run-title">
+            <div class="eyebrow">Reviewing</div>
+            <h2 id="pr-title">Loading…</h2>
+            <div id="pr-meta" class="pr-meta"></div>
+          </div>
+          <dl class="stats">
+            <div>
+              <dt>Elapsed</dt>
+              <dd id="stat-time">0.0s</dd>
+            </div>
+            <div>
+              <dt>Tokens</dt>
+              <dd id="stat-tokens">0</dd>
+            </div>
+            <div>
+              <dt>Cost</dt>
+              <dd id="stat-cost">&ndash;</dd>
+            </div>
+            <div>
+              <dt>Findings</dt>
+              <dd id="stat-findings">&ndash;</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="pipeline">
+          <div class="stage" data-stage="triage">
+            <div class="stage-label"><span>1</span> Triage</div>
+            <div class="cards"></div>
+          </div>
+          <div class="stage stage-wide" data-stage="specialists">
+            <div class="stage-label"><span>2</span> Specialists, in parallel</div>
+            <div class="cards"></div>
+          </div>
+          <div class="stage" data-stage="verify">
+            <div class="stage-label"><span>3</span> Verify</div>
+            <div class="cards"></div>
+          </div>
+          <div class="stage" data-stage="write-up">
+            <div class="stage-label"><span>4</span> Write-up</div>
+            <div class="cards"></div>
+          </div>
+        </div>
+
+        <p id="run-error" class="run-error" role="alert" hidden></p>
+
+        <section id="result" class="result" hidden>
+          <div id="verdict" class="verdict">
+            <div id="verdict-label" class="verdict-label"></div>
+            <p id="verdict-headline" class="verdict-headline"></p>
+            <p id="verdict-summary" class="verdict-summary"></p>
+          </div>
+
+          <div class="result-grid">
+            <div>
+              <div class="section-head">
+                <h3>Findings <span id="findings-count" class="muted"></span></h3>
+                <div
+                  id="severity-filter"
+                  class="filter"
+                  role="group"
+                  aria-label="Filter by severity"
+                ></div>
+              </div>
+              <ol id="findings" class="findings"></ol>
+              <details id="filtered" class="filtered">
+                <summary></summary>
+                <ol class="findings compact"></ol>
+              </details>
+            </div>
+
+            <aside class="side">
+              <div class="side-actions">
+                <button id="copy-markdown" type="button" class="primary">Copy as PR comment</button>
+                <button id="download-json" type="button">Download JSON</button>
+              </div>
+              <div id="warnings"></div>
+              <div class="side-block" id="checklist-block">
+                <h4>Before merging</h4>
+                <ul id="checklist" class="checklist"></ul>
+              </div>
+              <div class="side-block" id="strengths-block">
+                <h4>Good stuff</h4>
+                <ul id="strengths" class="plain-list"></ul>
+              </div>
+              <div class="side-block">
+                <h4>Agents</h4>
+                <table class="agents-table">
+                  <thead>
+                    <tr>
+                      <th>Agent</th>
+                      <th>Turns</th>
+                      <th>Time</th>
+                      <th>Tokens</th>
+                      <th>Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody id="agents-table"></tbody>
+                </table>
+              </div>
+            </aside>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Built with NestJS and OpenRouter. Runs are kept in memory and disappear on restart.
+    </footer>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
